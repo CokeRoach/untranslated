@@ -9,7 +9,7 @@
   "intro": "Your first contribution needs no code. Pick one of 74 languages and see which popular GitHub projects are not fully translated into it.",
   "see_counting": "See how it counts",
   "updated": "{n} projects, counted on {date}",
-  "pick": "Pick a language",
+  "into": "Translate into",
   "n_almost": "Projects almost done",
   "missing": "Projects missing {language}",
   "projects_text": "Almost done means 50 strings or fewer. Open a project to see its files, its guide and where translations go.",

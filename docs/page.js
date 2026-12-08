@@ -195,8 +195,16 @@ function turn(to) { state.first = to; state.open = null; draw(); }
 
 // ---------------------------------------------------------------- the page's texts
 
-async function speak(code) {                  // the page itself in this language, if it has been translated
-  const ui = UI.includes(code) ? code : "en";
+function firstUi() {                          // what the visitor reads
+  const asked = new URLSearchParams(location.search).get("ui");
+  for (const tag of [asked, remember("ui"), ...navigator.languages]) {
+    const base = tag?.toLowerCase().split("-")[0];
+    if (UI.includes(base)) return base;
+  }
+  return "en";
+}
+
+async function speak(ui) {                    // the page itself, in one of the languages it has been translated into
   text = ui === "en" ? english : await (await fetch(`ui/${ui}.json`)).json();
   const root = document.documentElement;
   root.lang = ui;
@@ -209,13 +217,15 @@ async function speak(code) {                  // the page itself in this languag
   for (const el of all("[data-t]")) el.textContent = t(el.dataset.t);
   for (const el of all("[data-t-label]")) el.setAttribute("aria-label", t(el.dataset.tLabel));
   $("updated").textContent = t("updated", { n: num(data.projects.length), date: date(data.updated) });
+  $("projects-h").textContent = t("missing", { language: called(state.lang) });
+  $("lang").value = ui;
+  draw();
 }
 
-async function choose(code) {
+function choose(code) {                       // the language to translate into
   Object.assign(state, { lang: code, first: 0, open: null });
   remember("lang", code);
-  await speak(code);
-  $("lang").value = $("language").value = code;
+  $("language").value = code;
   $("projects-h").textContent = t("missing", { language: called(code) });
   for (const a of $("langs").querySelectorAll("a")) {
     if (a.dataset.lang === code) a.setAttribute("aria-current", "true");
@@ -226,7 +236,7 @@ async function choose(code) {
 
 function pick(code) {
   history.replaceState(null, "", "?lang=" + code + location.hash);
-  return choose(code);
+  choose(code);
 }
 
 function toList() {
@@ -236,7 +246,6 @@ function toList() {
 
 function languages() {
   const options = Object.entries(data.languages).sort((a, b) => a[1][0].localeCompare(b[1][0]));
-  $("lang").append(...options.map(([code, [, own]]) => node("option", { value: code, textContent: own })));
   $("language").append(...options.map(([code, [name, own]]) =>
     node("option", { value: code, textContent: own === name ? name : `${name} · ${own}` })));
   const list = $("langs");
@@ -269,10 +278,11 @@ async function start() {
   if (["#almost", "#more", "#none"].includes(location.hash)) state.tab = location.hash.slice(1);
   const mine = languages();
   $("language").addEventListener("change", (e) => pick(e.target.value));
+  $("lang").append(...UI.map((code) =>
+    node("option", { value: code, textContent: new Intl.DisplayNames([code], { type: "language" }).of(code) })));
   $("lang").addEventListener("change", (e) => {
-    pick(e.target.value);
-    document.querySelector(".nav.is-open .nav__toggle")?.click();    // a phone's menu
-    toList();
+    remember("ui", e.target.value);
+    speak(e.target.value);
   });
   $("tabs").addEventListener("click", (e) => {
     const button = e.target.closest("button");
@@ -309,7 +319,8 @@ async function start() {
     }
   }, { rootMargin: "-45% 0px -54% 0px" });
   for (const section of all("main > section[id]")) watch.observe(section);
-  await choose(mine);
+  choose(mine);
+  await speak(firstUi());
   let was = fit();
   new ResizeObserver(() => { if (fit() !== was) { was = fit(); draw(); } }).observe($("rows"));
   phone.addEventListener("change", draw);
