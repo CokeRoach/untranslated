@@ -27,7 +27,7 @@ Leave out the language to see all of them. Only the translation files are downlo
 
 ## How strings are counted
 
-A string is left to translate when the language's file doesn't have it, has it empty, or still has the English sentence.
+A string is left to translate when the language's file doesn't have it, has it empty, or still has the English sentence. If nothing is missing and only one or two sentences are still in English, the project counts as done, because those are usually meant to stay.
 
 It reads JSON, YAML, TOML, gettext, Java properties, INI, Android, Apple (`.strings` and `.xcstrings`), Flutter, Fluent, XLIFF, .NET, Qt, and language files written as plain JavaScript, TypeScript or PHP.
 
@@ -50,7 +50,7 @@ The site's own words are in [docs/ui](docs/ui). Copy `en.json` to your language'
 ```
 pip install -e . pytest
 python -m pytest
-python -m untranslated.scan --out docs/data.json --limit 50
+python -m untranslated.scan --out sample.json --limit 50
 python -m http.server --directory docs
 ```
 
