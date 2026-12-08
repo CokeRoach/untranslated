@@ -17,14 +17,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: site
-
 jobs:
   count:
     if: github.event_name == 'schedule' || inputs.count
     runs-on: ubuntu-latest
     timeout-minutes: 240
+    concurrency:
+      group: count
     permissions:
       contents: write
     steps:
@@ -51,6 +50,8 @@ jobs:
     if: ${{ !cancelled() && needs.count.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: pages
     permissions:
       contents: read
       pages: write

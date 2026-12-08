@@ -234,16 +234,15 @@ function languages() {
   $("language").append(...options.map(([code, [name, own]]) =>
     node("option", { value: code, textContent: own === name ? name : `${name} · ${own}` })));
   const list = $("langs");
-  const mine = firstLanguage();               // the visitor's own language first
-  let item = list.querySelector(`[data-lang="${mine}"]`)?.parentNode;
-  if (!item) {
-    const [name, own] = data.languages[mine];
-    const a = node("a", { href: `?lang=${mine}#projects` }, node("bdi", { lang: mine, textContent: own }),
+  for (const [code, [name, own]] of options) {
+    if (list.querySelector(`[data-lang="${code}"]`)) continue;
+    const a = node("a", { href: `?lang=${code}#projects` }, node("bdi", { lang: code, textContent: own }),
       node("span", { textContent: name }), node("i"));
-    a.dataset.lang = mine;
-    item = node("li", {}, a);
+    a.dataset.lang = code;
+    list.append(node("li", {}, a));
   }
-  list.prepend(item);
+  const mine = firstLanguage();               // the visitor's own language first
+  list.prepend(list.querySelector(`[data-lang="${mine}"]`).parentNode);
   for (const a of list.querySelectorAll("a")) {
     const n = data.projects.filter((p) => left(p, a.dataset.lang).kind === "almost").length;
     a.lastChild.textContent = num(n);
