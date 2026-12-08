@@ -129,7 +129,7 @@ html[data-buttons="pill"] .btn--secondary:hover { background: color-mix(in oklab
 .app__foot button:disabled { color: var(--u-soft); opacity: .5; cursor: default; background: none; }
 .app__foot svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
-.app__pane--open { border-left: 1px solid var(--u-line); background: var(--u-fill); }
+.app__pane--open { overflow-y: auto; border-left: 1px solid var(--u-line); background: var(--u-fill); }
 .open { display: flex; flex-direction: column; gap: 18px; height: 100%; padding: 24px 28px 28px; }
 .open h3 { font: 500 20px/26px var(--font-text); letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .open h3 span { color: var(--u-muted); font-weight: 400; }

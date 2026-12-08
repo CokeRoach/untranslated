@@ -132,6 +132,25 @@ function show(i) {                            // the open project, beside the li
   else $("pane").append(article);
 }
 
+function letter(l) {                          // what to write in the pull request, in English
+  const name = data.languages[state.lang][0];
+  const site = `[untranslated](${new URL("./", location.href).href}?lang=${state.lang})`;
+  if (l.kind === "none") return `This adds a translation into ${name}. I found this project on ${site}.`;
+  const were = !l.same ? "missing" : l.same === l.left ? "still in English" : "missing or still in English";
+  return `This adds ${name} strings that were ${were}. I found them with ${site}.`;
+}
+
+function copier(l) {
+  const button = node("button", { type: "button", className: "btn btn--secondary btn--sm", textContent: t("copy"), title: t("copy_hint") });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(letter(l));
+    button.style.minWidth = button.offsetWidth + "px";
+    button.textContent = t("copied");
+    setTimeout(() => { button.textContent = t("copy"); }, 2000);
+  });
+  return button;
+}
+
 function details(p, l) {
   const url = "https://github.com/" + p.repo;
   const file = (path) => url + "/blob/HEAD/" + path.split("/").map(encodeURIComponent).join("/");
@@ -161,6 +180,7 @@ function details(p, l) {
   const english = data.languages[state.lang][0].split(" ")[0];
   if (p.folder) links.append(a(file(p.folder), t("open_files"), "btn btn--primary btn--sm"));
   if (p.guide) links.append(a(file(p.guide), t("guide"), "btn btn--secondary btn--sm"));
+  if (!p.platform) links.append(copier(l));
   links.append(a(`${url}/pulls?q=${encodeURIComponent("is:pr is:open " + english)}`, t("prs"), "link"));
 
   const title = node("h3", {}, node("a", { href: url }, node("span", { textContent: owner + "/" }), name));
