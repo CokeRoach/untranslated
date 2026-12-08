@@ -18,6 +18,7 @@ from pathlib import Path
 from . import languages, project
 
 API = "https://api.github.com"
+MOST = 50       # strings the website lists for one language
 # Where programs people use, the kind that gets translated, are found.
 TOPICS = """
     self-hosted selfhosted homelab desktop-app electron electron-app tauri tauri-app wails android android-app fdroid
@@ -113,13 +114,37 @@ def newest(*places) -> dict:
     return max(found, key=lambda d: d["updated"], default={"updated": "", "looked": 0, "projects": []})
 
 
+def strings(p: project.Project) -> dict:
+    """The strings the website lists: what "strings" has, and for each language its numbers there, file by file."""
+    place: dict[tuple, int] = {}
+
+    def number(key: str, text: str) -> int:
+        where = " · ".join(k for k in key.split("\x04") if k.strip() and k != text)
+        short = [s if len(s) <= 240 else s[:239] + "…" for s in (" ".join(text.split()), where) if s]
+        return place.setdefault(tuple(short), len(place))
+
+    def first(language: project.Language) -> list:
+        out, room = [], MOST
+        for path, original, left in language.files:
+            some = []
+            for keys in (left.missing, left.same):
+                some.append([number(k, original[k]) for k in keys[:room]])
+                room -= len(some[-1])
+            if any(some):
+                out.append([path, *some])
+        return out
+
+    langs = {code: first(language) for code, language in {"en": p.everything, **p.languages}.items()}
+    return {"strings": list(place), "langs": {code: files for code, files in langs.items() if files}}
+
+
 def look(info: dict) -> dict | None:
     with project.checkout(info["repo"]) as source:
         p = project.look(info["repo"], source)
     if p is None or p.total < 20 or not p.languages:
         return None
     out = {**info, "total": p.total, "folder": p.folder,
-           "langs": {c: [len(v.missing), len(v.same)] for c, v in p.languages.items()}}
+           "langs": {c: [len(v.missing), len(v.same)] for c, v in p.languages.items()}, "strings": strings(p)}
     for key in ("platform", "platform_url", "guide", "rules"):
         if value := getattr(p, key):
             out[key] = value
@@ -149,10 +174,16 @@ class Looker:
         raise RuntimeError("GitHub refused")
 
 
+def save(path: Path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="\n")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m untranslated.scan", description=__doc__)
     ap.add_argument("--out", type=Path, required=True, help="write the result here")
     ap.add_argument("--last", help="the last result, a file or a web address (default: --out)")
+    ap.add_argument("--strings", type=Path, help="write the strings each project has left into this folder")
     ap.add_argument("--again", action="store_true", help="only look again at projects of the last result that changed")
     ap.add_argument("--projects", type=Path, help="the projects to look at, as saved by --save; else search GitHub")
     ap.add_argument("--save", type=Path, help="save the projects that were found")
@@ -169,6 +200,7 @@ def main(argv=None) -> int:
     updated = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     last = newest(args.last, args.out)
     before = {p["repo"]: p for p in last["projects"]}
+    file = lambda repo: args.strings and args.strings / f"{repo}.json"  # noqa: E731
     out = []
     if args.again:
         infos, now = [], refresh(last["projects"])
@@ -177,7 +209,7 @@ def main(argv=None) -> int:
             if info is None:  # hidden or gone: the search will tell
                 out.append(p)
             elif not info.pop("archived"):
-                changed = info["pushed"] > last["updated"]
+                changed = info["pushed"] > last["updated"] or (args.strings and not file(info["repo"]).exists())
                 info["pushed"] = info["pushed"][:10]
                 (infos if changed else out).append(info if changed else {**p, **info})
     elif args.projects:
@@ -185,7 +217,7 @@ def main(argv=None) -> int:
     else:
         infos = list(discover(args.stars, args.pages, log).values())
         if args.save:
-            args.save.write_text(json.dumps(infos, ensure_ascii=False), encoding="utf-8")
+            save(args.save, infos)
     lines = lambda p: [s for s in (x.split("#")[0].strip() for x in p.read_text("utf-8").splitlines()) if s]  # noqa: E731
     known = {i["repo"].lower() for i in infos}
     for repo in lines(args.extra) if args.extra else []:
@@ -210,6 +242,8 @@ def main(argv=None) -> int:
             info = jobs[job]
             try:
                 if got := job.result():
+                    if (left := got.pop("strings", None)) and args.strings:
+                        save(file(got["repo"]), left)
                     out.append(got)
             except (Exception, CancelledError) as error:  # one project must not stop the rest
                 failed += 1
@@ -229,8 +263,9 @@ def main(argv=None) -> int:
     looked = last["looked"] if args.again else len(infos) - failed
     data = {"updated": updated, "looked": looked,
             "languages": {c: list(n) for c, n in languages.LANGUAGES.items()}, "projects": out}
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="\n")
+    save(args.out, data)
+    for gone in set(args.strings.glob("*/*.json") if args.strings else []) - {file(p["repo"]) for p in out}:
+        gone.unlink()
     log(f"{len(out)} projects have translations; looked at {len(infos)}, {failed} could not be read")
     return 0
 

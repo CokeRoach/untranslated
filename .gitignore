@@ -4,3 +4,4 @@ __pycache__/
 .taste-skill/
 *.pyc
 dist/
+docs/strings/

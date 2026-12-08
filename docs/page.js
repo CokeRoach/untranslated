@@ -101,7 +101,7 @@ function shorten(el) {                        // a long line ends on a whole wor
   }
   const line = letters.slice(0, fits).join("");
   const space = line.lastIndexOf(" ");
-  el.textContent = (space > line.length - 20 ? line.slice(0, space) : line) + " …";
+  el.textContent = (space > line.length - 12 ? line.slice(0, space) : line) + " …";
 }
 
 function row({ p, l }, i) {
@@ -130,6 +130,7 @@ function show(i) {                            // the open project, beside the li
   article.replaceChildren(...details(at.p, at.l));
   if (phone.matches) items[i].append(article);
   else $("pane").append(article);
+  $("pane").scrollTop = 0;
 }
 
 function letter(l) {                          // what to write in the pull request, in English
@@ -151,14 +152,47 @@ function copier(l) {
   return button;
 }
 
+function onGitHub(p, path) {
+  return `https://github.com/${p.repo}` + (path && "/blob/HEAD/" + path.split("/").map(encodeURIComponent).join("/"));
+}
+
+function line([text, key = ""], note = "") {  // one string to translate
+  return node("li", {}, node("span", { textContent: text, lang: "en", dir: "ltr" }),
+    key && node("code", { textContent: key, dir: "ltr" }), note && node("small", { textContent: note }));
+}
+
+async function lines(p, l, box) {             // the strings to translate, file by file
+  const code = p.langs[state.lang] ? state.lang : "en";
+  const got = await fetch(`strings/${p.repo}.json${VERSION}`);
+  if (!got.ok) return;
+  const { strings, langs } = await got.json();
+  const title = node("h4", { textContent: t("strings") });
+  box.append(title, ...langs[code].map(([path, missing, same]) => node("div", {},
+    node("a", { href: onGitHub(p, path), textContent: path || p.repo, className: "mono" }),
+    node("ul", {}, ...missing.map((i) => line(strings[i])), ...same.map((i) => line(strings[i], t("r_english")))))));
+  const found = [...box.querySelectorAll("li")];
+  if (l.left > found.length)
+    title.append(node("small", { textContent: t("first", { n: num(found.length), total: num(l.left) }) }));
+  const rest = desktop.matches ? [] : found.slice(5);
+  for (const li of rest) li.hidden = true;
+  if (rest.length) {
+    const button = node("button", { type: "button", className: "btn btn--secondary btn--sm", textContent: t("show_all", { n: num(found.length) }) });
+    button.addEventListener("click", () => {
+      for (const li of rest) li.hidden = false;
+      button.remove();
+    });
+    box.append(button);
+  }
+  box.hidden = false;
+}
+
 function details(p, l) {
-  const url = "https://github.com/" + p.repo;
-  const file = (path) => url + "/blob/HEAD/" + path.split("/").map(encodeURIComponent).join("/");
+  const url = onGitHub(p, "");
   const a = (href, label, className = "") => node("a", { href, textContent: label, className });
   const [owner, name] = p.repo.split("/");
   const count = node("div", { className: "open__count" },
-    node("p", { textContent: t("to_go_in", { language: called(state.lang) }) }),
     node("strong", { textContent: num(l.left) }),
+    node("p", { textContent: t("to_go_in", { language: called(state.lang) }) }),
     node("span", {}, t("of_total", { total: num(p.total) })));
   if (l.same) count.lastChild.append(node("b", { textContent: t("still_english", { n: num(l.same) }) }));
   const meter = node("div", { className: "open__meter" }, node("i"), node("i"));
@@ -167,25 +201,25 @@ function details(p, l) {
   count.append(meter);
 
   const facts = node("dl");
-  const fact = (label, value, className = "") =>
-    facts.append(node("div", {}, node("dt", { textContent: label }), node("dd", { className }, value)));
-  if (p.folder) fact(t("files"), a(file(p.folder), p.folder), "mono");
+  const fact = (label, value) =>
+    facts.append(node("div", {}, node("dt", { textContent: label }), node("dd", {}, value)));
   const where = p.platform === "Automatic" ? t("automatic") : p.platform;
   fact(t("send"), !where ? t("pull") : p.platform_url ? a(p.platform_url, where) : where);
   if (p.rules?.length) fact(t("mentions"), p.rules.map((rule) => t(rule)).join(", "));
-  fact(t("so_far"), num(Object.keys(p.langs).length));
   fact(t("changed"), date(p.pushed));
 
   const links = node("div", { className: "open__links" });
   const english = data.languages[state.lang][0].split(" ")[0];
-  if (p.folder) links.append(a(file(p.folder), t("open_files"), "btn btn--primary btn--sm"));
-  if (p.guide) links.append(a(file(p.guide), t("guide"), "btn btn--secondary btn--sm"));
+  if (p.folder) links.append(a(onGitHub(p, p.folder), t("open_files"), "btn btn--primary btn--sm"));
+  if (p.guide) links.append(a(onGitHub(p, p.guide), t("guide"), "btn btn--secondary btn--sm"));
   if (!p.platform) links.append(copier(l));
-  links.append(a(`${url}/pulls?q=${encodeURIComponent("is:pr is:open " + english)}`, t("prs"), "link"));
 
   const title = node("h3", {}, node("a", { href: url }, node("span", { textContent: owner + "/" }), name));
-  return [node("header", {}, title, node("p", { className: "open__about", textContent: p.about, dir: "auto" })),
-    count, links, facts];
+  const pulls = a(`${url}/pulls?q=${encodeURIComponent("is:pr is:open " + english)}`, t("prs"), "link");
+  const about = node("p", { className: "open__about", textContent: p.about, dir: "auto" });
+  const box = node("section", { className: "open__strings", hidden: true });
+  lines(p, l, box).catch(console.error);
+  return [node("header", {}, title, pulls, about), facts, count, box, links];
 }
 
 function draw() {

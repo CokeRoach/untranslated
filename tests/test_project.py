@@ -23,9 +23,27 @@ BASE = {"locales/en.json": EN, "locales/de.json": EN.replace("Save the file", "D
 
 def test_counts_missing_and_untouched_strings():
     p = project_of(BASE)
-    assert p.total == 4 and p.folder == "locales"          # an empty string needs no translation
-    assert p.languages["ko"].missing == ["c", "e"] and p.languages["ko"].same == ["b"]
+    assert p.total == 3 and p.folder == "locales"
+    assert p.languages["ko"].missing == ["c"] and p.languages["ko"].same == ["b"]
     assert p.languages["de"].missing == [] and p.languages["de"].same == ["b"]
+
+
+def test_what_is_left_file_by_file():
+    p = project_of({**BASE, "plugin/locales/en.json": '{"x": "Extra"}', "plugin/locales/de.json": '{"x": "Mehr"}',
+                    "plugin/locales/fr.json": '{"x": "Plus"}'})
+    left = [(path, one.missing, one.same) for path, _, one in p.languages["ko"].files]
+    assert left == [("locales/ko.json", ["c"], ["b"]), ("plugin/locales/en.json", ["x"], [])]
+    assert [path for path, _, one in p.everything.files] == ["locales/en.json", "plugin/locales/en.json"]
+    assert p.languages["fr"].files[0][0] == "plugin/locales/fr.json"       # what has been started comes first
+
+
+def test_strings_with_nothing_to_translate():
+    texts = ["", " ", "42", "{count}", "{{ n }}/{{ total }}", "%s: %1$d", "<br/>", "https://example.com/help", "$t(title)",
+             "left: 52.2%; top: 4px;"]
+    assert project.to_translate(dict(enumerate(texts))) == {}
+    texts = ["OK", "{n} files", "{n, plural, one {# file} other {# files}}", "<b>Save</b>", "See https://example.com"]
+    assert list(project.to_translate({str(n): t for n, t in enumerate(texts)}).values()) == texts
+    assert project.to_translate({"names(ignoreMissing).0": "Adorable"}) == {}
 
 
 def test_short_words_may_be_the_same_in_every_language():
@@ -33,7 +51,7 @@ def test_short_words_may_be_the_same_in_every_language():
 
 
 def test_plural_forms_a_language_may_not_have():
-    en = {"n_one": "{n} file", "n_other": "{n} files"}
+    en = project.to_translate({"n_one": "{n} file", "n_other": "{n} files"})
     assert project.compare(en, {"n_other": "파일 {n}개"}, "ko").missing == []
     assert project.compare(en, {}, "ko").missing == ["n_other"]
 

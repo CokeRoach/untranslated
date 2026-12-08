@@ -42,5 +42,8 @@ malisper/pgrust
 ravynsoft/ravynos
 yugabyte/yugabyte-db
 
+# Done, except for what is meant to differ
+f/prompts.chat
+
 # No longer developed
 moment/moment

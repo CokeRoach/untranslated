@@ -116,6 +116,50 @@ def test_again_looks_only_at_what_changed(run, monkeypatch):
     assert data["looked"] == 7 and data["updated"] > "2026-12-08T06:00:00Z"
 
 
+def test_the_strings_that_are_left_are_saved(run, tmp_path, monkeypatch):
+    left = {"strings": [["Save"]], "langs": {"ko": [["ko.json", [0], []]]}}
+    folder = tmp_path / "strings"
+    (folder / "z").mkdir(parents=True)
+    (folder / "z" / "gone.json").write_text("{}", "utf-8")
+    looks = {"a/a": lambda info: {**found(info), "strings": left}}
+    code, data = run(looks, (), "--strings", str(folder))
+    assert [p.relative_to(folder).as_posix() for p in folder.glob("*/*.json")] == ["a/a.json"]
+    assert json.loads((folder / "a" / "a.json").read_text("utf-8")) == left
+    assert "strings" not in data["projects"][0]
+
+
+def test_again_looks_at_projects_whose_strings_are_not_known(run, tmp_path, monkeypatch):
+    now = {"stars": 5, "about": "", "pushed": "2026-12-01T00:00:00Z", "archived": False}
+    monkeypatch.setattr(scan, "refresh", lambda projects: {p["repo"]: {"repo": p["repo"], **now} for p in projects})
+    (tmp_path / "strings" / "a").mkdir(parents=True)
+    (tmp_path / "strings" / "a" / "known.json").write_text("{}", "utf-8")
+    seen = []
+
+    def look(info):
+        seen.append(info["repo"])
+        return found(info)
+
+    run({"a/known": look, "a/new": look}, ["a/known", "a/new"], "--again", "--strings", str(tmp_path / "strings"))
+    assert seen == ["a/new"]
+
+
+def test_the_strings_of_each_language():
+    ko = project.Language(files=[("ko.json", {"a.b": "Save  the\nfile", "c": "Open"}, project.Language(["a.b"], ["c"])),
+                                 ("ko.po", {"menu\x04Close": "Close"}, project.Language(["menu\x04Close"]))])
+    de = project.Language(files=[("de.json", {"c": "Open"}, project.Language(["c"])), ("de.po", {}, project.Language())])
+    p = project.Project("a/b", project.Language(), {"ko": ko, "de": de, "fr": project.Language()}, "")
+    assert scan.strings(p) == {"strings": [("Save the file", "a.b"), ("Open", "c"), ("Close", "menu")],
+                               "langs": {"ko": [["ko.json", [0], [1]], ["ko.po", [2], []]], "de": [["de.json", [1], []]]}}
+
+
+def test_only_the_first_strings_are_listed():
+    texts = {str(n): f"String {n}" for n in range(60)}
+    left = project.Language(list(texts)[:45], list(texts)[45:])
+    p = project.Project("a/b", project.Language(files=[("en.json", texts, left), ("more.json", texts, left)]), {}, "")
+    got = scan.strings(p)
+    assert len(got["strings"]) == 50 and [[len(f[1]), len(f[2])] for f in got["langs"]["en"]] == [[45, 5]]
+
+
 def test_the_newest_result_is_used(tmp_path):
     for name, updated in (("a", "2026-12-08"), ("b", "2026-12-08T06:00:00Z"), ("c", "2026-12-07T23:00:00Z")):
         (tmp_path / name).write_text(json.dumps({"updated": updated}), "utf-8")

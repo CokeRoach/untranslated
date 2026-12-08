@@ -1,7 +1,8 @@
 name: site
 
 # Publishes docs/ whenever it changes. Twice a day it also counts the projects on the list again, and every Monday it
-# looks for new ones. Only Monday's numbers are committed; the others go straight to the site.
+# looks for new ones. Only Monday's numbers are committed; the others go straight to the site. So do the strings that are
+# left, which stay in a cache. The cache starts over when the program changes, so then all projects are read again.
 on:
   push:
     branches: [main]
@@ -37,10 +38,15 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m pip install pyyaml
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: docs/strings
+          key: strings-${{ hashFiles('src/**') }}-${{ github.run_id }}
+          restore-keys: strings-${{ hashFiles('src/**') }}-
       - name: Count
         run: |
           if [ "$EVERYTHING" = true ]; then how="--extra projects.txt --minutes 200"; else how="--again --minutes 60"; fi
-          python -m untranslated.scan --out docs/data.json --skip skip.txt $how \
+          python -m untranslated.scan --out docs/data.json --strings docs/strings --skip skip.txt $how \
             --last "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/data.json"
         env:
           PYTHONPATH: src
@@ -48,7 +54,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: data
-          path: docs/data.json
+          path: |
+            docs/data.json
+            docs/strings
           retention-days: 3
 
   save:
@@ -96,6 +104,12 @@ jobs:
         with:
           name: data
           path: docs
+      - if: needs.count.result == 'skipped'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: docs/strings
+          key: strings-${{ github.run_id }}
+          restore-keys: strings-
       - if: needs.count.result == 'skipped'
         name: Keep the numbers that are on the site, if they are newer
         run: |

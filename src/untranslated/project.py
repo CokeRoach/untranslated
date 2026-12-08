@@ -17,6 +17,7 @@ OTHER_SCRIPTS = set("am ar be bg bn el fa gu he hi hy ja ka kk km kn ko mk ml mn
                     "zh-Hans zh-Hant".split())
 COMMON = set("the an of to in on for with and or is are was be been not your you this that from by at as it its if when "
              "can will has have all any more please could there".split())
+CODE = re.compile(r"\{[^}]*\}|%[\w$]+|https?://\S+|<[^>]+>|\$t\([^)]*\)|[\w-]+:\s*[\d.]+(%|\w+)?;")
 PLATFORMS = {
     "Weblate": r"https?://[\w.-]*(?:weblate|translate)[\w.-]*/(?:projects|engage)/[\w./-]*\w",
     "Crowdin": r"https?://(?:[\w-]+\.)?crowdin\.com/(?:project|projects)/[\w-]+|https?://(?!www\.|support\.|badges\.)"
@@ -43,18 +44,23 @@ AI = re.compile(r"\b(AI|LLMs?|ChatGPT|Copilot|generative|machine translat\w+|Goo
 class Language:
     missing: list[str] = field(default_factory=list)    # no translation yet
     same: list[str] = field(default_factory=list)       # still the English text
+    files: list[tuple[str, dict[str, str], Language]] = field(default_factory=list)     # (path, original, what is left)
 
 
 @dataclass
 class Project:
     repo: str
-    total: int
-    languages: dict[str, Language]
+    everything: Language                # all of its strings
+    languages: dict[str, Language]      # what is left in each language
     folder: str                         # where most of the translations are
     platform: str | None = None         # where the project translates, when not by pull request
     platform_url: str | None = None
     guide: str | None = None
     rules: list[str] = field(default_factory=list)      # "cla", "dco", "ai"
+
+    @property
+    def total(self) -> int:
+        return len(self.everything.missing)
 
 
 def _environment() -> dict[str, str]:
@@ -115,15 +121,21 @@ def checkout(repo: str):
 
 
 def _optional(key: str, keys) -> bool:
-    """Plural forms English has and other languages may not."""
+    """Plural forms English has and other languages may not, and what a Flutter project says can be missing."""
+    if "ignoreMissing" in key:
+        return True
     m = re.fullmatch(r"(.+)([._])(zero|one|two|few|many|plural)", key)
     return bool(m and (f"{m.group(1)}{m.group(2)}other" in keys or (m.group(3) == "plural" and m.group(1) in keys)))
 
 
+def to_translate(original: dict[str, str]) -> dict[str, str]:
+    """The strings that have words in them."""
+    return {k: t for k, t in original.items() if re.search(r"[^\W\d_]", CODE.sub(" ", t)) and not _optional(k, original)}
+
+
 def _english(text: str, code: str) -> bool:
     """Does it read like an English phrase, and not like a name or a piece of code?"""
-    text = re.sub(r"\{[^}]*\}|%[\w$]+|https?://\S+|<[^>]+>|\$t\([^)]*\)", " ", text)
-    words = [w.strip(".,!?;:…()[]\"'“”") for w in text.split()]
+    words = [w.strip(".,!?;:…()[]\"'“”") for w in CODE.sub(" ", text).split()]
     words = [w for w in words if re.fullmatch(r"[A-Za-z]{2,}(?:['’][a-z]+)?", w)]
     if code in OTHER_SCRIPTS:
         return len(words) >= 2 and any(w.islower() for w in words)
@@ -133,18 +145,12 @@ def _english(text: str, code: str) -> bool:
 def compare(original: dict[str, str], translated: dict[str, str], code: str) -> Language:
     out = Language()
     for key, text in original.items():
-        if not text.strip() or not re.search(r"[^\W\d_]", text) or _optional(key, original):
-            continue
         got = translated.get(key, "")
         if not got.strip():
             out.missing.append(key)
         elif got == text and _english(text, code):
             out.same.append(key)
     return out
-
-
-def count(original: dict[str, str]) -> int:
-    return sum(1 for k, t in original.items() if t.strip() and re.search(r"[^\W\d_]", t) and not _optional(k, original))
 
 
 def _translations(original: dict[str, str], translated: dict[str, dict[str, str]]) -> bool:
@@ -172,7 +178,7 @@ def look(repo: str, source: Checkout) -> Project | None:
     wanted = {p for g in found for p in (*g.files.values(), g.base) if p} | set(catalogs)
     files = source.read([*wanted, *guides, *([readme] if readme else [])])
 
-    parts = []          # (folder, original strings, {language: strings})
+    parts = []          # (folder, original strings, {language: strings}, {language: path})
     for group in found:
         base = _parsed(group.base, files) if group.base else None
         original = (base[1] or base[0]) if base else {}
@@ -187,26 +193,31 @@ def look(repo: str, source: Checkout) -> Project | None:
             if got[1] and not group.base:       # PO, XLIFF and Qt files hold the original too
                 original = {**original, **got[1]}
         if original and len(translated) >= 2:
-            parts.append((group.folder, original, translated))
+            parts.append((group.folder, original, translated, {"en": group.base, **group.files}))
     for path in catalogs:
         with contextlib.suppress(Exception):
             original, translated = formats.xcstrings(files[path])
             if original and len(translated) >= 2:
-                parts.append((path, original, translated))
-    parts = [p for p in parts if _translations(p[1], p[2])]
+                parts.append((path, original, translated, {}))
+    parts = [(folder, to_translate(original), *rest) for folder, original, *rest in parts
+             if _translations(original, rest[0])]
     if not parts:
         return None
+    parts.sort(key=lambda p: -len(p[1]))
 
-    project = Project(repo, sum(count(o) for _, o, _ in parts), {}, max(parts, key=lambda p: len(p[1]))[0])
-    known = {code for _, _, translated in parts for code in translated} & set(languages.LANGUAGES)
-    for code in sorted(known):
+    def left(code: str) -> Language:
         total = Language()
-        for _, original, translated in parts:
+        for folder, original, translated, paths in sorted(parts, key=lambda p: code not in p[2]):
             one = compare(original, translated.get(code, {}), code)
             total.missing += one.missing
             total.same += one.same
-        if len(total.missing) < project.total:
-            project.languages[code] = total
+            total.files.append((paths.get(code) or paths.get("en") or folder, original, one))
+        return total
+
+    project = Project(repo, left("en"), {}, parts[0][0])
+    for code in sorted({code for p in parts for code in p[2]} & set(languages.LANGUAGES)):
+        if len((got := left(code)).missing) < project.total:
+            project.languages[code] = got
 
     texts = {p: formats.decode(files[p]) for p in [*guides, *([readme] if readme else [])] if p in files}
     everything = "\n".join(texts.values())
