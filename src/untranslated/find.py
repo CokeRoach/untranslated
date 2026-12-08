@@ -12,10 +12,11 @@ SKIP_FOLDERS = set("""
     carthage test tests __tests__ testing testdata test-data androidtest fixtures __fixtures__ spec specs e2e mocks
     example examples demo demos sample samples doc docs documentation website site blog benchmark benchmarks playground
     storybook stories .github .storybook fastlane keymap keymaps keyboards keyboardlayouts keyboard-layouts
-    keyboard_layouts translated_images
+    keyboard_layouts translated_images wordlists word-lists wordlens vocab grammar whatsnew osmfeatures
 """.split())
 BUNDLED = re.compile(
-    r"tinymce|ckeditor|moment|dayjs|date-?fns|flatpickr|date-?picker|time-?picker|datatables|select2|jquery|summernote|"
+    r"tinymce|ckeditor|vditor|fileman/|vs/editor/|editor/editor/|keyboard/layouts/|libreoffice|lib/symfony/|"
+    r"(site|content)-words|moment|dayjs|date-?fns|flatpickr|date-?picker|time-?picker|datatables|select2|jquery|summernote|"
     r"froala|monaco|pdf\.?js|highcharts|amcharts|fullcalendar|plupload|elfinder|ueditor|kindeditor|wysiwyg|swagger|"
     r"\.framework/|emoji|countr(y|ies)|currenc(y|ies)|time-?zones?|cldr|stop-?words|spell|hunspell|dictionar", re.I)
 HINT = re.compile(

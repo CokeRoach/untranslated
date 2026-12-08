@@ -54,6 +54,12 @@ def test_projects_with_translations_are_saved(run):
     assert (code, names(data), data["looked"]) == (0, ["a/a"], 2)
 
 
+def test_skipped_projects_are_not_looked_at(run, tmp_path):
+    (tmp_path / "skip.txt").write_text("# why\nA/a\nb/*\n", "utf-8")
+    code, data = run({"a/a": found, "a/b": found, "b/b": found}, (), "--skip", str(tmp_path / "skip.txt"))
+    assert (names(data), data["looked"]) == (["a/b"], 1)
+
+
 def test_a_project_that_cannot_be_read_keeps_its_last_numbers(run):
     code, data = run({"a/a": broken, "b/b": broken}, ["a/a"])
     assert (code, names(data), data["looked"]) == (0, ["a/a"], 0)

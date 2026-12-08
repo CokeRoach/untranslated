@@ -74,6 +74,10 @@ def test_not_translations(paths):
     "src/keyboardLayouts/layout.{}.ts",
     "Base/res/keymaps/{}.json",
     "ios/Face.framework/Face.bundle/{}.lproj/Localizable.strings",
+    "public/vs/editor/editor.main.nls.{}.js",
+    "js/lib/vditor/dist/js/i18n/{}.js",
+    "src/keyboard/layouts/{}.ts",
+    "data/wordlens/{}.json",
 ])
 def test_things_that_only_look_like_translations(path):
     assert not find.groups(path.format(code) for code in ("en", "de", "fr", "es", "it", "pl", "pt", "ru", "tr", "ko"))

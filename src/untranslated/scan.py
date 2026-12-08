@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import datetime as dt
+import fnmatch
 import json
 import os
 import sys
@@ -150,8 +151,9 @@ def main(argv=None) -> int:
                 continue
             infos.append({"repo": r["full_name"], "stars": r["stargazers_count"], "pushed": r["pushed_at"][:10],
                           "about": (r["description"] or "").strip()})
-    skip = {s.lower() for s in lines(args.skip)} if args.skip else set()
-    infos = sorted((i for i in infos if i["repo"].lower() not in skip), key=lambda i: -i["stars"])[:args.limit]
+    skip = [s.lower() for s in lines(args.skip)] if args.skip else []
+    infos = [i for i in infos if not any(fnmatch.fnmatchcase(i["repo"].lower(), s) for s in skip)]
+    infos = sorted(infos, key=lambda i: -i["stars"])[:args.limit]
 
     before = {}
     with contextlib.suppress(OSError, ValueError):
