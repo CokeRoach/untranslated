@@ -86,17 +86,19 @@ function fit() {                              // as many rows as the window has 
   return Math.max(4, Math.floor($("rows").clientHeight / 58));
 }
 
-function shorten(el) {                        // a long line ends on a whole word
+function shorten(el) {                        // a long line ends on a whole word, where there are words
   if (el.scrollWidth <= el.clientWidth) return;
-  const words = el.textContent.split(" ");
+  const letters = [...el.textContent];
   let fits = 0;
-  for (let over = words.length; over - fits > 1;) {
+  for (let over = letters.length; over - fits > 1;) {
     const n = (fits + over) >> 1;
-    el.textContent = words.slice(0, n).join(" ") + " …";
+    el.textContent = letters.slice(0, n).join("") + " …";
     if (el.scrollWidth <= el.clientWidth) fits = n;
     else over = n;
   }
-  el.textContent = fits ? words.slice(0, fits).join(" ") + " …" : words.join(" ");
+  const line = letters.slice(0, fits).join("");
+  const space = line.lastIndexOf(" ");
+  el.textContent = (space > line.length - 20 ? line.slice(0, space) : line) + " …";
 }
 
 function row({ p, l }, i) {
