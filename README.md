@@ -43,7 +43,7 @@ Projects with at least 1,000 stars are found by topic. If one is missing or shou
 
 ## Translate the site
 
-The site's own words are in [docs/ui](docs/ui). Copy `en.json` to your language's code, translate it, and add the code to the `UI` list in [docs/page.js](docs/page.js).
+The site's own words are in [docs/ui](docs/ui). Copy `en.json` to your language's code, translate it, and add the code to the `UI` list in [docs/page.js](docs/page.js) and a button to `id="lang"` in [docs/index.html](docs/index.html).
 
 ## Development
 

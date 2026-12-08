@@ -15,6 +15,7 @@ LANGUAGES = sorted(p.stem for p in (DOCS / "ui").glob("*.json"))
 
 def test_the_page_lists_its_languages():
     assert sorted(json.loads(re.search(r"const UI = (\[.*?\]);", SCRIPT).group(1))) == LANGUAGES
+    assert sorted(re.findall(r'<button type="button" lang="([\w-]+)" data-ui="\1"', PAGE)) == LANGUAGES
 
 
 @pytest.mark.parametrize("code", LANGUAGES)

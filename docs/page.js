@@ -1,6 +1,7 @@
 // The list of projects and the page's own texts (docs/ui/<code>.json).
 const UI = ["en", "ko"];
 const RTL = ["ar", "fa", "he", "ur"];
+const VERSION = new URL(import.meta.url).search;   // the site workflow adds ?v=...
 const KOREAN = "https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400..700&display=swap";
 const ALMOST = 50;                            // strings to go
 const ON_PURPOSE = 2;                         // English sentences that are likely meant to stay
@@ -205,7 +206,7 @@ function firstUi() {                          // what the visitor reads
 }
 
 async function speak(ui) {                    // the page itself, in one of the languages it has been translated into
-  text = ui === "en" ? english : await (await fetch(`ui/${ui}.json`)).json();
+  text = ui === "en" ? english : await (await fetch(`ui/${ui}.json${VERSION}`)).json();
   const root = document.documentElement;
   root.lang = ui;
   root.dir = RTL.includes(ui) ? "rtl" : "ltr";
@@ -218,7 +219,7 @@ async function speak(ui) {                    // the page itself, in one of the 
   for (const el of all("[data-t-label]")) el.setAttribute("aria-label", t(el.dataset.tLabel));
   $("updated").textContent = t("updated", { n: num(data.projects.length), date: date(data.updated) });
   $("projects-h").textContent = t("missing", { language: called(state.lang) });
-  $("lang").value = ui;
+  for (const button of $("lang").children) button.setAttribute("aria-pressed", button.dataset.ui === ui);
   draw();
 }
 
@@ -270,7 +271,7 @@ function languages() {
 
 async function start() {
   [data, english] = await Promise.all(["data.json", "ui/en.json"].map(async (u) => {
-    const got = await fetch(u);
+    const got = await fetch(u + VERSION);
     if (!got.ok) throw new Error(u);
     return got.json();
   }));
@@ -278,11 +279,9 @@ async function start() {
   if (["#almost", "#more", "#none"].includes(location.hash)) state.tab = location.hash.slice(1);
   const mine = languages();
   $("language").addEventListener("change", (e) => pick(e.target.value));
-  $("lang").append(...UI.map((code) =>
-    node("option", { value: code, textContent: new Intl.DisplayNames([code], { type: "language" }).of(code) })));
-  $("lang").addEventListener("change", (e) => {
-    remember("ui", e.target.value);
-    speak(e.target.value);
+  $("lang").addEventListener("click", (e) => {
+    const { ui } = e.target.dataset;
+    if (ui) { remember("ui", ui); speak(ui); }
   });
   $("tabs").addEventListener("click", (e) => {
     const button = e.target.closest("button");
