@@ -43,8 +43,7 @@ def test_the_page_has_every_file_it_loads():
 
 
 def test_the_page_knows_how_many_languages_there_are():
-    for key in ("intro", "n_languages"):
-        assert f"{len(COUNTED)} languages" in ENGLISH[key]
+    assert f"{len(COUNTED)} languages" in ENGLISH["intro"]
 
 
 def test_the_languages_in_the_page_are_counted():

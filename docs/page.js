@@ -215,7 +215,7 @@ async function choose(code) {
   Object.assign(state, { lang: code, first: 0, open: null });
   remember("lang", code);
   await speak(code);
-  $("language").value = code;
+  $("lang").value = $("language").value = code;
   $("projects-h").textContent = t("missing", { language: called(code) });
   for (const a of $("langs").querySelectorAll("a")) {
     if (a.dataset.lang === code) a.setAttribute("aria-current", "true");
@@ -229,8 +229,14 @@ function pick(code) {
   return choose(code);
 }
 
+function toList() {
+  location.hash = "";
+  location.hash = "projects";
+}
+
 function languages() {
   const options = Object.entries(data.languages).sort((a, b) => a[1][0].localeCompare(b[1][0]));
+  $("lang").append(...options.map(([code, [, own]]) => node("option", { value: code, textContent: own })));
   $("language").append(...options.map(([code, [name, own]]) =>
     node("option", { value: code, textContent: own === name ? name : `${name} · ${own}` })));
   const list = $("langs");
@@ -263,6 +269,11 @@ async function start() {
   if (["#almost", "#more", "#none"].includes(location.hash)) state.tab = location.hash.slice(1);
   const mine = languages();
   $("language").addEventListener("change", (e) => pick(e.target.value));
+  $("lang").addEventListener("change", (e) => {
+    pick(e.target.value);
+    document.querySelector(".nav.is-open .nav__toggle")?.click();    // a phone's menu
+    toList();
+  });
   $("tabs").addEventListener("click", (e) => {
     const button = e.target.closest("button");
     if (button) { state.tab = button.dataset.tab; turn(0); }
@@ -287,8 +298,7 @@ async function start() {
     e.preventDefault();
     document.activeElement.blur();
     if (a.dataset.tab) { state.tab = a.dataset.tab; turn(0); } else pick(a.dataset.lang);
-    location.hash = "";
-    location.hash = "projects";
+    toList();
   });
   const links = [...all(".nav__link[href^='#']")];      // the word of the section on screen
   const watch = new IntersectionObserver((seen) => {
