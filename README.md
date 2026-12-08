@@ -4,7 +4,7 @@ Make your first open-source contribution in your own language: **[cokeroach.gith
 
 [![The site: 74 languages, each with the number of projects that are almost translated](https://raw.githubusercontent.com/CokeRoach/untranslated/main/docs/share.png)](https://cokeroach.github.io/untranslated/)
 
-You don't need to write code. Pick one of 74 languages, and the site lists popular projects on GitHub that are not fully translated into it: almost done, more to do, or not started. Every project links to its translation files, its guide for contributors and the open pull requests in your language. It also says when a project translates on Weblate, Crowdin or a similar site. The numbers are counted again every week.
+You don't need to write code. Pick one of 74 languages, and the site lists popular projects on GitHub that are not fully translated into it: almost done, more to do, or not started. Every project links to its translation files, its guide for contributors and the open pull requests in your language. It also says when a project translates on Weblate, Crowdin or a similar site. The numbers are counted again twice a day, and new projects are added every Monday.
 
 ## Check one project
 

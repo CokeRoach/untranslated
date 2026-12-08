@@ -39,15 +39,16 @@ TOPICS = """
 """.split()
 
 
-def api(path: str, **query):
-    url = f"{API}/{path}?{urllib.parse.urlencode(query)}"
+def api(path: str, post: dict | None = None, **query):
+    url = f"{API}/{path}" + (f"?{urllib.parse.urlencode(query)}" if query else "")
+    data = json.dumps(post).encode() if post else None
     head = {"Accept": "application/vnd.github+json", "User-Agent": "untranslated"}
     if token := os.environ.get("GITHUB_TOKEN"):
         head["Authorization"] = f"Bearer {token}"
     for wait in (0, 20, 45, 70):
         time.sleep(wait)
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=head), timeout=60) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, data, head), timeout=60) as r:
                 return json.load(r)
         except urllib.error.HTTPError as error:
             if error.code not in (403, 429, 500, 502, 503):
@@ -81,6 +82,35 @@ def discover(stars: int, pages: int, log=print) -> dict[str, dict]:
         if n % 25 == 0:
             log(f"searched {n} of {len(searches)}: {len(found)} projects")
     return found
+
+
+def refresh(projects: list[dict]) -> dict[str, dict]:
+    """What GitHub says about projects now, by the names they had before."""
+    now = {}
+    for at in range(0, len(projects), 100):
+        repos = [p["repo"] for p in projects[at:at + 100]]
+        ask = " ".join('r%d: repository(owner: "%s", name: "%s") { nameWithOwner stargazerCount description pushedAt '
+                       "isArchived }" % (n, *repo.split("/")) for n, repo in enumerate(repos))
+        got = api("graphql", post={"query": f"{{ {ask} }}"}).get("data") or {}
+        for n, repo in enumerate(repos):
+            if r := got.get(f"r{n}"):
+                now[repo] = {"repo": r["nameWithOwner"], "stars": r["stargazerCount"], "pushed": r["pushedAt"],
+                             "about": (r["description"] or "").strip(), "archived": r["isArchived"]}
+    return now
+
+
+def newest(*places) -> dict:
+    """The last result there is, from files and web addresses."""
+    found = []
+    for place in places:
+        with contextlib.suppress(OSError, ValueError):
+            if str(place).startswith("https://"):
+                request = urllib.request.Request(place, headers={"User-Agent": "untranslated"})
+                with urllib.request.urlopen(request, timeout=60) as r:
+                    found.append(json.load(r))
+            elif place:
+                found.append(json.loads(Path(place).read_text(encoding="utf-8")))
+    return max(found, key=lambda d: d["updated"], default={"updated": "", "looked": 0, "projects": []})
 
 
 def look(info: dict) -> dict | None:
@@ -122,6 +152,8 @@ class Looker:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m untranslated.scan", description=__doc__)
     ap.add_argument("--out", type=Path, required=True, help="write the result here")
+    ap.add_argument("--last", help="the last result, a file or a web address (default: --out)")
+    ap.add_argument("--again", action="store_true", help="only look again at projects of the last result that changed")
     ap.add_argument("--projects", type=Path, help="the projects to look at, as saved by --save; else search GitHub")
     ap.add_argument("--save", type=Path, help="save the projects that were found")
     ap.add_argument("--extra", type=Path, help="a text file of more projects to look at, one owner/name per line")
@@ -134,7 +166,21 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     log = lambda *a: print(*a, file=sys.stderr, flush=True)  # noqa: E731
 
-    if args.projects:
+    updated = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    last = newest(args.last, args.out)
+    before = {p["repo"]: p for p in last["projects"]}
+    out = []
+    if args.again:
+        infos, now = [], refresh(last["projects"])
+        for p in last["projects"]:
+            info = now.get(p["repo"])
+            if info is None:  # hidden or gone: the search will tell
+                out.append(p)
+            elif not info.pop("archived"):
+                changed = info["pushed"] > last["updated"]
+                info["pushed"] = info["pushed"][:10]
+                (infos if changed else out).append(info if changed else {**p, **info})
+    elif args.projects:
         infos = json.loads(args.projects.read_text(encoding="utf-8"))
     else:
         infos = list(discover(args.stars, args.pages, log).values())
@@ -152,14 +198,11 @@ def main(argv=None) -> int:
             infos.append({"repo": r["full_name"], "stars": r["stargazers_count"], "pushed": r["pushed_at"][:10],
                           "about": (r["description"] or "").strip()})
     skip = [s.lower() for s in lines(args.skip)] if args.skip else []
-    infos = [i for i in infos if not any(fnmatch.fnmatchcase(i["repo"].lower(), s) for s in skip)]
-    infos = sorted(infos, key=lambda i: -i["stars"])[:args.limit]
+    wanted = lambda i: not any(fnmatch.fnmatchcase(i["repo"].lower(), s) for s in skip)  # noqa: E731
+    out = [p for p in out if wanted(p)]
+    infos = sorted(filter(wanted, infos), key=lambda i: -i["stars"])[:args.limit]
 
-    before = {}
-    with contextlib.suppress(OSError, ValueError):
-        before = {p["repo"]: p for p in json.loads(args.out.read_text(encoding="utf-8"))["projects"]}
-
-    out, failed, began = [], 0, time.monotonic()
+    failed, began = 0, time.monotonic()
     looker = Looker()
     with ThreadPoolExecutor(args.workers) as pool:
         jobs = {pool.submit(looker, i): i for i in infos}
@@ -183,11 +226,12 @@ def main(argv=None) -> int:
     if len(out) < len(before) / 2:
         log(f"only {len(out)} projects after {len(before)} last time: something went wrong, so nothing was saved")
         return 1
-    data = {"updated": dt.date.today().isoformat(), "looked": len(infos) - failed,
+    looked = last["looked"] if args.again else len(infos) - failed
+    data = {"updated": updated, "looked": looked,
             "languages": {c: list(n) for c, n in languages.LANGUAGES.items()}, "projects": out}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="\n")
-    log(f"{len(out)} of {len(infos)} projects have translations; {failed} could not be read")
+    log(f"{len(out)} projects have translations; looked at {len(infos)}, {failed} could not be read")
     return 0
 
 

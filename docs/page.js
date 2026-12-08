@@ -19,6 +19,8 @@ const t = (key, values = {}) =>
   (text[key] ?? english[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => values[k] ?? "");
 const date = (day) =>
   new Date(day + "T00:00").toLocaleDateString(document.documentElement.lang, { dateStyle: "long" });
+const moment = (when) => (when.includes("T")
+  ? new Date(when).toLocaleString(document.documentElement.lang, { dateStyle: "long", timeStyle: "short" }) : date(when));
 
 function node(tag, props = {}, ...children) {
   const el = Object.assign(document.createElement(tag), props);
@@ -217,9 +219,9 @@ async function speak(ui) {                    // the page itself, in one of the 
   }
   for (const el of all("[data-t]")) el.textContent = t(el.dataset.t);
   for (const el of all("[data-t-label]")) el.setAttribute("aria-label", t(el.dataset.tLabel));
-  $("updated").textContent = t("updated", { n: num(data.projects.length), date: date(data.updated) });
+  $("updated").textContent = t("updated", { n: num(data.projects.length), date: moment(data.updated) });
   $("projects-h").textContent = t("missing", { language: called(state.lang) });
-  for (const button of $("lang").children) button.setAttribute("aria-pressed", button.dataset.ui === ui);
+  for (const button of $("lang").children) button.setAttribute("aria-pressed", button.dataset.say === ui);
   draw();
 }
 
@@ -280,7 +282,7 @@ async function start() {
   const mine = languages();
   $("language").addEventListener("change", (e) => pick(e.target.value));
   $("lang").addEventListener("click", (e) => {
-    const { ui } = e.target.dataset;
+    const { say: ui } = e.target.dataset;
     if (ui) { remember("ui", ui); speak(ui); }
   });
   $("tabs").addEventListener("click", (e) => {
