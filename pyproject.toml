@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "untranslated"
+description = "Which strings of an open-source project are not translated yet?"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "CokeRoach" }]
+dependencies = ["pyyaml"]
+dynamic = ["version"]
+
+[project.scripts]
+untranslated = "untranslated.__main__:main"
+
+[project.urls]
+Homepage = "https://cokeroach.github.io/untranslated/"
+Source = "https://github.com/CokeRoach/untranslated"
+
+[tool.hatch.version]
+path = "src/untranslated/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/untranslated"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

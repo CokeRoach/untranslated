@@ -1,0 +1,24 @@
+# Projects to leave out, one owner/name per line.
+
+# Translations are sent somewhere else: by mail, or to another repository
+torvalds/linux
+git/git
+
+# Translated by the company or by a program, not by contributors
+dotnet/aspnetcore
+microsoft/terminal
+microsoft/vscode
+microsoft/WSL
+microsoft/ai-agents-for-beginners
+microsoft/Data-Science-For-Beginners
+microsoft/generative-ai-for-beginners
+microsoft/ML-For-Beginners
+microsoft/Web-Dev-For-Beginners
+
+# Something else that comes in many languages
+D4Vinci/Scrapling
+PaddlePaddle/PaddleOCR
+eugenp/tutorials
+
+# No longer developed
+moment/moment

@@ -1,0 +1,16 @@
+name: Add a project
+description: A project is missing from the list, or should not be on it.
+title: "Project: "
+body:
+  - type: input
+    id: project
+    attributes:
+      label: Project
+      placeholder: owner/name
+    validations:
+      required: true
+  - type: textarea
+    id: note
+    attributes:
+      label: Anything else?
+      description: For example where its translation files are, or why it should be left out.
