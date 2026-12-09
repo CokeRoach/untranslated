@@ -19,6 +19,8 @@ COMMON = set("the an of to in on for with and or is are was be been not your you
              "can will has have all any more please could there".split())
 CODE = re.compile(r"\{[^}]*\}|%[\w$]+|https?://\S+|<[^>]+>|\$t\([^)]*\)|[\w-]+:\s*[\d.]+(%|\w+)?;")
 COMMAND = re.compile(r"(npm|npx|pnpm|yarn|bun|brew|winget|choco|scoop|pipx?|uv|docker|git|curl|wget|cargo|sudo|apt) ")
+KEYS = re.compile(r"F\d\d?|((ctrl|alt|shift|meta|cmd|win) ?[+] ?)+(F\d\d?|del|ins|esc|tab|return|enter|space|backspace|"
+                  r"home|end|pgup|pgdown|up|down|left|right|\S)", re.I)
 NOTES = {"description", "developer_comment", "comment", "context", "note", "notes"}
 MESSAGES = ("message", "messageformat", "defaultMessage", "string", "translation")
 PLATFORMS = {
@@ -133,9 +135,9 @@ def _optional(key: str, keys) -> bool:
 
 
 def to_translate(original: dict[str, str]) -> dict[str, str]:
-    """The strings that have words in them, and not just the name of their language."""
+    """The strings that have words in them, and not just the keys to press or the name of their language."""
     return {k: t for k, t in original.items() if re.search(r"[^\W\d_]", CODE.sub(" ", t))
-            and not re.fullmatch(r"en([-_]\w{2,4})?", t) and not _optional(k, original)}
+            and not re.fullmatch(r"en([-_]\w{2,4})?", t) and not KEYS.fullmatch(t) and not _optional(k, original)}
 
 
 def _english(text: str, code: str) -> bool:

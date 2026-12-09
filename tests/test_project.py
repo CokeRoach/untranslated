@@ -39,9 +39,10 @@ def test_what_is_left_file_by_file():
 
 def test_strings_with_nothing_to_translate():
     texts = ["", " ", "42", "{count}", "{{ n }}/{{ total }}", "%s: %1$d", "<br/>", "https://example.com/help", "$t(title)",
-             "left: 52.2%; top: 4px;", "en", "en-US"]
+             "left: 52.2%; top: 4px;", "en", "en-US", "F3", "Ctrl+P", "Ctrl+Shift+Tab", "Ctrl+/", "Alt + F4"]
     assert project.to_translate(dict(enumerate(texts))) == {}
-    texts = ["OK", "{n} files", "{n, plural, one {# file} other {# files}}", "<b>Save</b>", "See https://example.com"]
+    texts = ["OK", "{n} files", "{n, plural, one {# file} other {# files}}", "<b>Save</b>", "See https://example.com",
+             "Ctrl+Click", "Tab"]
     assert list(project.to_translate({str(n): t for n, t in enumerate(texts)}).values()) == texts
     assert project.to_translate({"names(ignoreMissing).0": "Adorable"}) == {}
 
