@@ -21,40 +21,52 @@ def one(*paths):
 
 def test_a_file_per_language():
     g = one("src/locales/en.json", "src/locales/ko.json", "src/locales/pt-BR.json", "src/locales/index.ts")
-    assert g.base == "src/locales/en.json" and g.folder == "src/locales"
-    assert g.files == {"ko": "src/locales/ko.json", "pt-BR": "src/locales/pt-BR.json"}
+    assert g.base == ["src/locales/en.json"] and g.folder == "src/locales"
+    assert g.files == {"ko": ["src/locales/ko.json"], "pt-BR": ["src/locales/pt-BR.json"]}
 
 
 def test_a_folder_per_language():
     got = find.groups([f"public/locales/{c}/{f}.json" for c in ("en", "ko", "de") for f in ("common", "menu")])
-    assert sorted(g.base for g in got) == ["public/locales/en/common.json", "public/locales/en/menu.json"]
+    assert sorted(g.base for g in got) == [["public/locales/en/common.json"], ["public/locales/en/menu.json"]]
 
 
 def test_the_language_at_either_end_of_the_name():
-    assert one("i18n/app_en.arb", "i18n/app_ko.arb", "i18n/app_zh_TW.arb").files["zh-Hant"] == "i18n/app_zh_TW.arb"
-    assert one("i18n/en.app.yml", "i18n/ko.app.yml", "i18n/de.app.yml").base == "i18n/en.app.yml"
+    assert one("i18n/app_en.arb", "i18n/app_ko.arb", "i18n/app_zh_TW.arb").files["zh-Hant"] == ["i18n/app_zh_TW.arb"]
+    assert one("i18n/en.app.yml", "i18n/ko.app.yml", "i18n/de.app.yml").base == ["i18n/en.app.yml"]
 
 
 def test_originals_without_a_language():
     a = "app/src/main/res/"
     g = one(a + "values/strings.xml", a + "values-ko/strings.xml", a + "values-pt-rBR/strings.xml")
-    assert g.base == a + "values/strings.xml" and g.files["pt-BR"] == a + "values-pt-rBR/strings.xml"
+    assert g.base == [a + "values/strings.xml"] and g.files["pt-BR"] == [a + "values-pt-rBR/strings.xml"]
     g = one("src/locale/messages.xlf", "src/locale/messages.ko.xlf", "src/locale/messages.de.xlf")
-    assert g.base == "src/locale/messages.xlf"
+    assert g.base == ["src/locale/messages.xlf"]
     g = one("res/messages.properties", "res/messages_ko.properties", "res/messages_de.properties")
-    assert g.base == "res/messages.properties"
+    assert g.base == ["res/messages.properties"]
 
 
 def test_gettext():
     g = one("po/app.pot", "po/ko.po", "po/de.po")
-    assert g.base == "po/app.pot" and set(g.files) == {"ko", "de"}
+    assert g.base == ["po/app.pot"] and set(g.files) == {"ko", "de"}
     g = one("locale/ko/LC_MESSAGES/app.po", "locale/de/LC_MESSAGES/app.po", "locale/app.pot")
-    assert g.base == "locale/app.pot"
+    assert g.base == ["locale/app.pot"]
 
 
-def test_the_plain_spelling_wins_over_a_region():
-    g = one("lang/en.json", "lang/es-MX.json", "lang/es.json", "lang/fr.json", "lang/en-AU.json")
-    assert g.files["es"] == "lang/es.json" and g.base == "lang/en.json"
+def test_several_files_for_one_language():
+    g = one(*(f"lang/{c}.json" for c in ("en-AU", "en", "es-419", "es-ES", "es", "fr-CA", "fr-FR")))
+    assert g.base == ["lang/en.json"]
+    assert g.files == {"es": ["lang/es.json", "lang/es-ES.json", "lang/es-419.json"],
+                       "fr": ["lang/fr-FR.json", "lang/fr-CA.json"]}
+
+
+def test_several_files_that_could_be_the_original():
+    a = "app/src/main/res/values"
+    both = [f"{a}-ko/strings.xml", f"{a}-de/strings.xml"]
+    default, british, american, plain = (f"{a}{c}/strings.xml" for c in ("", "-en-rGB", "-en-rUS", "-en"))
+    assert one(*both, default, british).base == [default, british]
+    assert one(*both, default, british, american).base == [american, british, default]
+    assert one(*both, default, british, american, plain).base == [plain]
+    assert one("l10n/en_GB.json", "l10n/ko.json", "l10n/de.json").base == ["l10n/en_GB.json"]
 
 
 @pytest.mark.parametrize("paths", [

@@ -18,7 +18,8 @@ BUNDLED = re.compile(
     r"tinymce|ckeditor|vditor|fileman/|vs/editor/|editor/editor/|keyboard/layouts/|libreoffice|lib/symfony/|"
     r"(site|content)-words|moment|dayjs|date-?fns|flatpickr|date-?picker|time-?picker|datatables|select2|jquery|summernote|"
     r"froala|monaco|pdf\.?js|highcharts|amcharts|fullcalendar|plupload|elfinder|ueditor|kindeditor|wysiwyg|swagger|"
-    r"\.framework/|emoji|countr(y|ies)|currenc(y|ies)|time-?zones?|cldr|stop-?words|spell|hunspell|dictionar", re.I)
+    r"\.framework/|chronos/i18n|locales-compiled|emoji|countr(y|ies)|currenc(y|ies)|time-?zones?|cldr|stop-?words|"
+    r"spell|hunspell|dictionar", re.I)
 HINT = re.compile(
     r"(^|[/._-])(_?locales?|langs?|languages?|i18n\w*|l10n\w*|translations?|messages?|intl|nls|strings?|"
     r"locali[sz]ations?|po|texts?|resources|lproj)([/._-]|$)", re.I)
@@ -30,9 +31,9 @@ MARK = "\0"
 class Group:
     """The same strings in several languages."""
 
-    template: str               # the path, with MARK for the language
-    files: dict[str, str]       # language: path
-    base: str | None            # the file with the original strings
+    template: str                   # the path, with MARK for the language
+    files: dict[str, list[str]]     # language: its files, such as es, es-ES and es-MX
+    base: list[str]                 # the file with the original strings, or several that could be it
 
     @property
     def folder(self) -> str:
@@ -87,7 +88,7 @@ def _base(template: str, paths: set[str]) -> str | None:
 def groups(paths) -> list[Group]:
     """The project's translation files, grouped by what they translate."""
     paths = set(paths)
-    found: dict[str, dict[str, tuple[str, str]]] = {}
+    found: dict[str, dict[str, list[tuple[int, int, str]]]] = {}
     mine: dict[str, list[str]] = {}
     for path in sorted(paths):
         ext = formats.extension(path)
@@ -98,18 +99,22 @@ def groups(paths) -> list[Group]:
         if ext == ".xml" and not re.search(r"/values[^/]*/[^/]*(string|plural)[^/]*\.xml$", path, re.I):
             continue
         for template, code, token in spellings(path):
-            files = found.setdefault(template, {})
-            if code not in files or len(token) < len(files[code][1]):
-                files[code] = (path, token)
-                mine.setdefault(path, []).append(template)
+            found.setdefault(template, {}).setdefault(code, []).append((languages.place(token), len(token), path))
+            mine.setdefault(path, []).append(template)
     best = {p: max(ts, key=lambda t: len(found[t])) for p, ts in mine.items()}
     out = []
-    for template, files in found.items():
-        files = {code: path for code, (path, _) in files.items() if best[path] == template}
-        base = files.pop("en", None) or _base(template, paths)
+    for template, codes in found.items():
+        some = {code: sorted(f for f in got if best[f[2]] == template) for code, got in codes.items()}
+        files = {code: [path for *_, path in got] for code, got in some.items() if got}
+        base = files.pop("en", [])
+        place = some["en"][0][0] if base else 2
+        if place == 0:
+            base = base[:1]
+        elif default := _base(template, paths):     # British English may have only the words that differ
+            base.insert(len(base) if place == 1 else 0, default)
         ext = formats.extension(template)
         both = ext in (".po", ".xlf", ".xliff") or (ext == ".ts" and not HINT.search(template))
-        if len(files) < 2 or (base is None and not both):
+        if len(files) < 2 or not (base or both):
             continue
         if ext in NEEDS_HINT and len(files) < 8 and not HINT.search(template):
             continue

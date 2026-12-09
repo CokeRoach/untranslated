@@ -27,7 +27,7 @@ Leave out the language to see all of them. Only the translation files are downlo
 
 ## How strings are counted
 
-A string is left to translate when the language's file doesn't have it, has it empty, or still has the English sentence. If nothing is missing and only one or two sentences are still in English, the project counts as done, because those are usually meant to stay.
+A string is left to translate when the language's file doesn't have it, has it empty, or still has the English sentence. If nothing is missing and only one or two sentences are still in English, the project counts as done, because those are usually meant to stay. When a language has several files, such as `es`, `es-ES` and `es-MX`, the fullest one counts.
 
 It reads JSON, YAML, TOML, gettext, Java properties, INI, Android, Apple (`.strings` and `.xcstrings`), Flutter, Fluent, XLIFF, .NET, Qt, and language files written as plain JavaScript, TypeScript or PHP.
 

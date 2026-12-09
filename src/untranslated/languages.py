@@ -100,12 +100,24 @@ NAMES |= {
 }
 _TOKEN = re.compile(r"([a-z]{2,3})(?:-([a-z]{2,4}|\d{3}))?(?:-([a-z]{2,4}|\d{3}))?")
 _HANT = {"hant", "tw", "hk", "mo", "cht"}
+MAIN = {"en": ["us"], "zh": ["cn", "hans", "tw", "hant"], "ar": ["sa"], "bn": ["bd"], "fa": ["ir"], "sv": ["se"],
+        "ta": ["in"], "ur": ["pk"]}     # the main country, where it isn't called the same as the language
+
+
+def _plain(token: str) -> str:
+    t = token.lower().replace("_", "-").replace("+", "-").removeprefix("b-")
+    return re.sub(r"-r([a-z]{2})$", r"-\1", t)  # Android writes pt-rBR
+
+
+def place(token: str) -> int:
+    """Whose language a name means: 0 everyone's (es), 1 the main country's (es-ES), 2 another country's (es-MX)."""
+    base, *rest = _plain(token).split("-")
+    return 0 if not rest else 1 if set(rest) & {base, *MAIN.get(base, ())} else 2
 
 
 def parse(token: str) -> str | None:
     """The language a file or folder name stands for: "ko", "ko_KR", "pt-rBR", "korean"; "en" for English."""
-    t = token.lower().replace("_", "-").replace("+", "-").removeprefix("b-")
-    t = re.sub(r"-r([a-z]{2})$", r"-\1", t)  # Android writes pt-rBR
+    t = _plain(token)
     bare = t.replace("-", "").replace(" ", "")
     if bare in NAMES:
         return NAMES[bare]

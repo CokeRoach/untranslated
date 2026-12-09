@@ -101,6 +101,7 @@ XLIFF = '''<?xml version="1.0"?><xliff version="1.2" xmlns="urn:oasis:names:tc:x
 def test_xliff():
     got, sources = formats.read("messages.ko.xlf", XLIFF.encode())
     assert got == {"1": "저장", "2": "", "3": "x", "4": ""} and sources["4"] == "Close"
+    assert formats.read("a.xlf", XLIFF.replace("Hi ", "").encode())[1]["3"] == ""        # nothing but a placeholder
 
 
 def test_android():
@@ -133,6 +134,8 @@ export default {
   fn: (n) => `${n} files`,
   pick: (n) => n > 1 ? 'many' : 'one',
   joined: 'a ' + 'b',
+  both: (n) => (n ? `Open ${n}` : 'Open'),
+  called: t('Call'),
   number: 3,
   last: "end",
 } as const;
@@ -142,7 +145,8 @@ export default {
 def test_javascript_modules():
     assert values("locales/en.ts", JS) == {
         "save": "Save", "open-it": 'Open "it"', "nested.deep.a": "A ${b} c", "nested.list.0": "one",
-        "nested.list.1": "two", "fn": "${n} files", "pick": "manyone", "joined": "a b", "last": "end"}
+        "nested.list.1": "two", "fn": "${n} files", "pick": "manyone", "joined": "a b",
+        "both": "Open ${n}Open", "called": "Call", "last": "end"}
 
 
 PHP = r'''<?php
@@ -150,13 +154,17 @@ PHP = r'''<?php
 return array(
     'save' => 'Save it\'s',
     'nested' => [ 'a' => 'A', "b" => "B" . "C" ],
+    'long' => <<<'BLADE'
+        You'll see
+        BLADE,
     'last' => 'end',
 );
 '''
 
 
 def test_php_arrays():
-    assert values("lang/en/app.php", PHP) == {"save": "Save it's", "nested.a": "A", "nested.b": "BC", "last": "end"}
+    assert values("lang/en/app.php", PHP) == {"save": "Save it's", "nested.a": "A", "nested.b": "BC", "long": "You'll see",
+                                              "last": "end"}
 
 
 def test_xcode_string_catalog():
@@ -166,6 +174,19 @@ def test_xcode_string_catalog():
         "Old": {"extractionState": "stale"}, "API": {"shouldTranslate": False}}}
     original, found = formats.xcstrings(json.dumps(data).encode())
     assert original == {"Save": "Save", "Open": "Open"} and found == {"ko": {"Save": "저장", "Open": ""}}
+
+
+def test_xcode_keys_that_are_not_the_english_text():
+    def unit(text, state="translated"):
+        return {"stringUnit": {"state": state, "value": text}}
+
+    data = {"sourceLanguage": "en", "strings": {
+        "0f7-Za.title": {"localizations": {"en": unit("Paste", "new"), "ko": unit("붙여넣기")}},
+        "files": {"localizations": {"en": {"variations": {"plural": {"one": unit("%d file"), "other": unit("%d files")}}},
+                                    "ko": {"variations": {"plural": {"other": unit("파일 %d개")}}}}}}}
+    original, found = formats.xcstrings(json.dumps(data).encode())
+    assert original == {"0f7-Za.title": "Paste", "files": "%d files"}
+    assert found == {"ko": {"0f7-Za.title": "붙여넣기", "files": "파일 %d개"}}
 
 
 @pytest.mark.parametrize("path", ["a.txt", "b.md"])

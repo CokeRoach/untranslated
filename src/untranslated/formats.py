@@ -239,7 +239,8 @@ def _xliff(data: bytes):
             continue
         target = box.find("target")
         state = (target.get("state") if target is not None else None) or box.get("state") or ""
-        sources[key] = _inner(box.find("source"))
+        source = box.find("source")
+        sources[key] = "".join(source.itertext()).strip() if source is not None else ""
         values[key] = "" if state in _OPEN else _inner(target)
     return values, sources
 
@@ -291,6 +292,8 @@ _LEX = re.compile(r"""
 def _literal(text: str, colon: str) -> dict[str, str]:
     """String values in an object literal (JavaScript, TypeScript) or array (PHP), by key path. Nothing is run."""
     if colon == "=>":
+        heredoc = r"<<<\s*(['\"]?)(\w+)\1\r?\n(.*?)\r?\n[ \t]*\2\b"
+        text = re.sub(heredoc, lambda m: repr(m.group(3).strip()), text, flags=re.S)
         text = re.sub(r"^\s*#.*$", "", text, flags=re.M)
     out: dict[str, str] = {}
     stack: list[dict] = []      # open brackets
@@ -314,15 +317,16 @@ def _literal(text: str, colon: str) -> dict[str, str]:
             continue
         if kind == "str":
             last, is_text = _unquote(tok[1:-1]), True
-            if key is not None:
-                out[path(key)] = out.get(path(key), "") + last
+            if key is not None or (stack and stack[-1]["key"] is not None):
+                at = path(key) if key is not None else stack[-1]["path"]
+                out[at] = out.get(at, "") + last
         elif kind == "word":
             last, is_text = tok, False
         elif tok == colon and not ternary and stack:
             if last is not None and key is None:
                 key, last, is_text = last, None, False
         elif tok == "?":
-            ternary = key is not None
+            ternary = True
         elif tok in "{[(":
             call = tok == "(" and (colon == ":" or last != "array")
             if key is not None:
@@ -345,6 +349,17 @@ def _literal(text: str, colon: str) -> dict[str, str]:
     return out
 
 
+def _apple(loc: dict) -> str:
+    """The text in one language, whatever its plural forms."""
+    if unit := loc.get("stringUnit"):
+        return unit.get("value", "")
+    for forms in loc.get("variations", {}).values():
+        for form in (forms.get("other"), *forms.values()):
+            if form and (text := _apple(form)):
+                return text
+    return ""
+
+
 def xcstrings(data: bytes) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
     """An Xcode string catalog holds every language: (source strings, {language: strings})."""
     catalog = json.loads(decode(data))
@@ -357,12 +372,9 @@ def xcstrings(data: bytes) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
             code = languages.parse(token)
             if not code:
                 continue
-            unit = loc.get("stringUnit")
-            text = unit.get("value", "") if unit and unit.get("state") != "new" else ""
-            if not unit and (loc.get("variations") or loc.get("substitutions")):
-                text = "x"
             if code == "en":
-                source[key] = text or key
+                source[key] = _apple(loc) or key
             else:
-                found.setdefault(code, {})[key] = text
+                new = loc.get("stringUnit", {}).get("state") == "new"
+                found.setdefault(code, {})[key] = "" if new else _apple(loc) or ("x" if loc.get("substitutions") else "")
     return source, found

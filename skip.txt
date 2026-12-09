@@ -21,19 +21,23 @@ unoplatform/uno
 
 # Something else that comes in many languages
 architecture-decision-record/architecture-decision-record
+briannesbitt/Carbon
 CFPAOrg/Minecraft-Mod-Language-Package
 ChenYilong/CYLTabBarController
 D4Vinci/Scrapling
+date-fns/date-fns
 dcloudio/uni-app
 EleutherAI/lm-evaluation-harness
 eugenp/tutorials
 faker-js/faker
 faker-ruby/faker
+GoogleChrome/chrome-extensions-samples
 lichess-org/lila
 ludwig-ai/ludwig
 monkeytypegame/monkeytype
 PaddlePaddle/*
 peass-ng/PEASS-ng
+vacanza/holidays
 
 # Full of other projects' translations
 codesandbox/codesandbox-client

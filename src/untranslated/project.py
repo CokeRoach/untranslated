@@ -18,6 +18,9 @@ OTHER_SCRIPTS = set("am ar be bg bn el fa gu he hi hy ja ka kk km kn ko mk ml mn
 COMMON = set("the an of to in on for with and or is are was be been not your you this that from by at as it its if when "
              "can will has have all any more please could there".split())
 CODE = re.compile(r"\{[^}]*\}|%[\w$]+|https?://\S+|<[^>]+>|\$t\([^)]*\)|[\w-]+:\s*[\d.]+(%|\w+)?;")
+COMMAND = re.compile(r"(npm|npx|pnpm|yarn|bun|brew|winget|choco|scoop|pipx?|uv|docker|git|curl|wget|cargo|sudo|apt) ")
+NOTES = {"description", "developer_comment", "comment", "context", "note", "notes"}
+MESSAGES = ("message", "messageformat", "defaultMessage", "string", "translation")
 PLATFORMS = {
     "Weblate": r"https?://[\w.-]*(?:weblate|translate)[\w.-]*/(?:projects|engage)/[\w./-]*\w",
     "Crowdin": r"https?://(?:[\w-]+\.)?crowdin\.com/(?:project|projects)/[\w-]+|https?://(?!www\.|support\.|badges\.)"
@@ -121,22 +124,26 @@ def checkout(repo: str):
 
 
 def _optional(key: str, keys) -> bool:
-    """Plural forms English has and other languages may not, and what a Flutter project says can be missing."""
-    if "ignoreMissing" in key:
+    """Plural forms English has and other languages may not, notes for translators, what a project says can be missing."""
+    head, _, tail = key.rpartition(".")
+    if "ignoreMissing" in key or tail == "$schema" or (tail in NOTES and any(f"{head}.{m}" in keys for m in MESSAGES)):
         return True
     m = re.fullmatch(r"(.+)([._])(zero|one|two|few|many|plural)", key)
     return bool(m and (f"{m.group(1)}{m.group(2)}other" in keys or (m.group(3) == "plural" and m.group(1) in keys)))
 
 
 def to_translate(original: dict[str, str]) -> dict[str, str]:
-    """The strings that have words in them."""
-    return {k: t for k, t in original.items() if re.search(r"[^\W\d_]", CODE.sub(" ", t)) and not _optional(k, original)}
+    """The strings that have words in them, and not just the name of their language."""
+    return {k: t for k, t in original.items() if re.search(r"[^\W\d_]", CODE.sub(" ", t))
+            and not re.fullmatch(r"en([-_]\w{2,4})?", t) and not _optional(k, original)}
 
 
 def _english(text: str, code: str) -> bool:
     """Does it read like an English phrase, and not like a name or a piece of code?"""
     words = [w.strip(".,!?;:…()[]\"'“”") for w in CODE.sub(" ", text).split()]
     words = [w for w in words if re.fullmatch(r"[A-Za-z]{2,}(?:['’][a-z]+)?", w)]
+    if COMMAND.match(text):  # to type in a terminal
+        return False
     if code in OTHER_SCRIPTS:
         return len(words) >= 2 and any(w.islower() for w in words)
     return len(words) >= 3 and any(w.lower() in COMMON for w in words)
@@ -147,7 +154,9 @@ def compare(original: dict[str, str], translated: dict[str, str], code: str) -> 
     for key, text in original.items():
         got = translated.get(key, "")
         if not got.strip():
-            out.missing.append(key)
+            # other plural forms than English has
+            if not translated.get(key + "_0") and not (key.endswith("_other") and translated.get(key[:-6])):
+                out.missing.append(key)
         elif got == text and _english(text, code):
             out.same.append(key)
     return out
@@ -155,7 +164,7 @@ def compare(original: dict[str, str], translated: dict[str, str], code: str) -> 
 
 def _translations(original: dict[str, str], translated: dict[str, dict[str, str]]) -> bool:
     """Files named after languages are translations only if two of them share the original's keys."""
-    need = 0.4 * len(original)
+    need = max(1, 0.4 * len(original))
     return sum(1 for t in translated.values() if sum(1 for k in original if t.get(k)) >= need) >= 2
 
 
@@ -164,6 +173,25 @@ def _parsed(path: str, files: dict[str, bytes]):
         return formats.read(path, files[path])
     except Exception:  # someone else's file, in any state: leave it out
         return None
+
+
+def _latin(strings: dict[str, str]) -> bool:
+    letters = re.findall(r"[^\W\d_]", " ".join(list(strings.values())[:200]))
+    return sum(1 for c in letters if c < "\u0250") >= 0.7 * len(letters)
+
+
+def _originals(paths: list[str], files: dict[str, bytes]) -> list[tuple[dict[str, str], str]]:
+    """The strings and paths of the files that could be the original: those in English, the fullest first."""
+    found = []
+    for path in paths:
+        if got := _parsed(path, files):
+            strings, sources = got
+            if sources:
+                strings = {k: strings.get(k) or text for k, text in sources.items()}
+            elif sum(1 for v in strings.values() if not v.strip()) > len(strings) / 2:
+                strings = {k: v or k for k, v in strings.items()}       # the key is the English text
+            found.append((strings, path))
+    return sorted([f for f in found if _latin(f[0])] or found, key=lambda f: -len(f[0]))
 
 
 def look(repo: str, source: Checkout) -> Project | None:
@@ -175,35 +203,35 @@ def look(repo: str, source: Checkout) -> Project | None:
         return None
     guides = sorted(p for p in source.files if GUIDES.search(p))[:8]
     readme = next((p for p in source.files if p.lower() in ("readme.md", "readme.rst", ".github/readme.md")), None)
-    wanted = {p for g in found for p in (*g.files.values(), g.base) if p} | set(catalogs)
+    wanted = {p for g in found for paths in (*g.files.values(), g.base) for p in paths} | set(catalogs)
     files = source.read([*wanted, *guides, *([readme] if readme else [])])
 
     parts = []          # (folder, original strings, {language: strings}, {language: path})
     for group in found:
-        base = _parsed(group.base, files) if group.base else None
-        original = (base[1] or base[0]) if base else {}
-        if original and not base[1] and sum(1 for v in original.values() if not v.strip()) > len(original) / 2:
-            original = {k: v or k for k, v in original.items()}     # the key is the English text
-        translated = {}
-        for code, path in group.files.items():
-            got = _parsed(path, files)
-            if got is None:
-                continue
-            translated[code] = got[0]
-            if got[1] and not group.base:       # PO, XLIFF and Qt files hold the original too
-                original = {**original, **got[1]}
-        if original and len(translated) >= 2:
-            parts.append((group.folder, original, translated, {"en": group.base, **group.files}))
+        translated, paths, sources = {}, {}, {}
+        for code, some in group.files.items():
+            read = [(*got, path) for path in some if (got := _parsed(path, files))]
+            if read:
+                fullest = max(read, key=lambda r: sum(1 for v in r[0].values() if v.strip()))
+                translated[code], english, paths[code] = fullest
+                if english and not group.base:      # PO, XLIFF and Qt files hold the original too
+                    sources |= english
+        originals = _originals(group.base, files) if group.base else [(sources, None)]
+        for original, path in originals:
+            if _translations(original, translated):
+                parts.append((group.folder, to_translate(original), translated, {"en": path, **paths}))
+                break
     for path in catalogs:
         with contextlib.suppress(Exception):
             original, translated = formats.xcstrings(files[path])
-            if original and len(translated) >= 2:
-                parts.append((path, original, translated, {}))
-    parts = [(folder, to_translate(original), *rest) for folder, original, *rest in parts
-             if _translations(original, rest[0])]
+            if _translations(original, translated):
+                parts.append((path, to_translate(original), translated, {}))
     if not parts:
         return None
-    parts.sort(key=lambda p: -len(p[1]))
+    once = {}
+    for part in sorted(parts, key=lambda p: -len(p[2])):        # Vim has ko.po and ko.UTF-8.po
+        once.setdefault(part[3].get("en") or id(part), part)
+    parts = sorted(once.values(), key=lambda p: -len(p[1]))
 
     def left(code: str) -> Language:
         total = Language()
